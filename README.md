@@ -6,14 +6,6 @@
 
 <!-- pli:blurb:end -->
 
-<!-- pli:update:2026-10-27:start -->
-
-**PLI Labs update 2026-10-27:** our DeepSeek-V4.1-Flash on 2× DGX Spark work is now fully public — [dsv41-offload](https://github.com/ProprietaryLegal/dsv41-offload) (every component; `production`, `main` and per-experiment `lane/*` branches), with focused repos for the [measurement harness](https://github.com/ProprietaryLegal/dsv41-window-harness) and [sampled drafting](https://github.com/ProprietaryLegal/dsv41-sampled-drafting). Status and lessons: [2026-10-27 post](https://github.com/ProprietaryLegal/pli-labs/blob/main/research/dgx-spark-offload/2026-10-27-status-and-code.md).
-
-<!-- pli:update:2026-10-27:end -->
-
-
-
 **Serving recipe and measurements, not model weights.** PLI Labs runs Swift 1.5, a Qwen3.8-27B fine-tune by UkisAI, as its
 default local legal-drafting model on owned V100-SXM2-32GB hardware. This repository publishes the exact launch profile, the
 power settings it runs under, and a measured comparison with the regular Qwen3.8-27B NVFP4 build on the same stack.
@@ -38,20 +30,32 @@ Full numbers and caveats: [COMPARISON.md](COMPARISON.md).
   span boards with vLLM (board-to-board traffic is PCIe).
 - Linux x86_64, CPython 3.12, GLIBC ≥ 2.38, an NVIDIA driver of branch 570 (570.124.06 or newer) or 580 (tested 580.173.02). Branch 590 and later no
   longer support the V100.
-- A standard CUDA 12.8 toolkit (nvcc), a C++ compiler and ninja on PATH: the wheel still JIT-compiles some TileLang
-  kernels.
+- A CUDA 12.8 toolkit (nvcc) and a C++ compiler: the wheel still compiles some TileLang kernels when the server starts. CUDA 13 cannot
+  compile for the V100.
 
 ## Install
+
+What Ubuntu 24.04 needs first, beside the NVIDIA driver:
+
+```bash
+sudo apt-get update && sudo apt-get install -y git curl python3.12-venv build-essential
+# the CUDA 12.8 toolkit (5.4 GB) into /usr/local/cuda-12.8; --toolkit leaves the driver alone
+curl -fLO https://developer.download.nvidia.com/compute/cuda/12.8.1/local_installers/cuda_12.8.1_570.124.06_linux.run
+sudo sh cuda_12.8.1_570.124.06_linux.run --silent --toolkit
+```
+
+Then:
 
 ```bash
 git clone https://github.com/ProprietaryLegal/swift-1.5-v100 && cd swift-1.5-v100
 scripts/install.sh            # read the Swift licence first; see "Licences" below
 ```
 
-The script fetches, about 35 GB in all, and starts again where it stopped after a break:
+The script fetches about 35 GB in all, compares every file with its checksum ([scripts/models.sha256](scripts/models.sha256)) and, started again after a break, goes on where it was:
 
-- the engine, the 1Cat-vLLM 1.5.1 wheel from the [v1.5.1 release](https://github.com/1CatAI/1Cat-vLLM/releases/tag/v1.5.1) (source `release/1.5.1`, commit
-  `589a5d1e1a9ea7c42d533eed724a7d67c5f1779d`), checked against its sha256 `757f2200ba6bd20f7e3e5c8fc68c7e05461df6d284baf676ac0c16ce19434959`, into `.venv`;
+- the engine, the 1Cat-vLLM 1.5.1 wheel from the [v1.5.1 release](https://github.com/1CatAI/1CatRT/releases/tag/v1.5.1) of what is now called 1CatRT (source `release/1.5.1`, commit
+  `589a5d1e1a9ea7c42d533eed724a7d67c5f1779d`), sha256 `757f2200ba6bd20f7e3e5c8fc68c7e05461df6d284baf676ac0c16ce19434959`, into `.venv`, with the Python packages at the versions of
+  [scripts/requirements.lock](scripts/requirements.lock);
 - [ukisai/Swift-1.5-Qwen3.8-27b-NVFP4](https://huggingface.co/ukisai/Swift-1.5-Qwen3.8-27b-NVFP4) at `25482027` and the drafter
   [incoai/Qwen3.8-27B-DFlash2](https://huggingface.co/incoai/Qwen3.8-27B-DFlash2) at `dedf8df6`, into `models/`.
 
@@ -75,7 +79,7 @@ The launcher takes the first four V100 that all reach each other by NVLink; `GPU
 `MODEL=$PWD/models/Qwen3.8-27B-QUASAR-NVFP4 SERVED_NAME=qwen3.8-27b`; every other argument is identical. Extra arguments after
 the script name go to `vllm serve` and override the script's own.
 
-The launch arguments are the ones we served with. The installer and the choice of the board were added on 2026-12-25 and have not been followed by a start on the cards.
+The launch arguments are the ones we served with. The installer, its list of package versions and the choice of the board were added on 2026-12-24 and 25 and have not been followed by a start on the cards.
 
 Startup: the first start compiles and takes about 3.5 minutes; with the warm compile cache a restart takes about 2 minutes.
 Check `GET /v1/sm70/acceleration` once it is up: the 27B NVFP4 + DFlash2 profile should report all acceleration paths
@@ -83,17 +87,17 @@ enabled.
 
 ## Profile and tuning notes
 
-The arguments are the 1Cat-vLLM 1.5.1 release 27B command, with four measured departures:
+The arguments are the 1Cat-vLLM 1.5.1 release 27B command but for the two rows in bold, and the drafter is a local copy of the pinned revision:
 
 | Setting | Value | Why |
 |---|---|---|
 | Tensor parallel | 4, Flash-V100 attention | release profile |
-| Target KV cache | `fp8_e4m3` | the long-context grouped-attention route engages only with E4M3 |
+| Target KV cache | `fp8_e4m3` | release profile; the long-context grouped-attention route engages only with E4M3. It rounds: the model comes without scales for it, and UkisAI recommends `--kv-cache-dtype auto`. Both sides of our comparison ran with E4M3 |
 | Draft | DFlash2, 7 probabilistic tokens, FP16 draft KV | release profile |
 | Context / prefill | 262,144 / 8,192 batched tokens | release profile |
 | Concurrent sequences | **3** (release: 4) | power headroom on our circuit |
 | Structured outputs | **xgrammar, no whitespace** | compact JSON for tool and schema-constrained calls |
-| Thinking | **off by default** in the chat template | turn it on per request where reasoning helps |
+| Thinking | off by default in the chat template | release profile; turn it on per request where reasoning helps |
 | Memory fraction / blocks | 0.80; KV 2048, Mamba 8192; prefix caching; Mamba align | release profile |
 
 Async scheduling, FULL_AND_PIECEWISE CUDA graphs and compile caching come from the wheel's default policy; no performance
@@ -102,7 +106,7 @@ environment variables are needed.
 ## Power
 
 Under sustained load these cards are power-bound: the clock settles wherever the power limit allows. We run every card at
-**180 W with a 1425 MHz graphics-clock ceiling** (`scripts/set_v100_limits.sh`), applied at boot. Two fully loaded 4-card
+**180 W with a 1425 MHz graphics-clock ceiling** (`scripts/set_v100_limits.sh`, which leaves cards of other kinds alone), applied at boot. Two fully loaded 4-card
 boards drew about 1.4 kW of GPU power at peak in our measurements, so size the limits to your supply and
 circuit, and bring boards up one at a time after any power loss.
 
@@ -113,7 +117,7 @@ contains no model weights. The components it runs carry their own terms:
 
 | Component | Licence | Notes |
 |---|---|---|
-| 1Cat-vLLM 1.5.1 | Apache-2.0 | https://github.com/1CatAI/1Cat-vLLM |
+| 1Cat-vLLM 1.5.1 | Apache-2.0 | https://github.com/1CatAI/1CatRT (formerly 1Cat-vLLM) |
 | Qwen3.8-27B (base model) | Apache-2.0 | Alibaba Cloud |
 | Qwen3.8-27B QUASAR NVFP4 | Apache-2.0 | baseline only |
 | DFlash2 drafter | Apache-2.0 | incoai/Qwen3.8-27B-DFlash2 (mirror z-lab/Qwen3.8-27B-DFlash2) |

@@ -16,7 +16,7 @@ def smi(*arguments: str) -> str:
 cards = []
 for line in smi("--query-gpu=index,name,memory.total", "--format=csv,noheader,nounits").splitlines():
     index, name, memory = line.split(", ")
-    if "V100" in name and int(memory) > 30000:
+    if "V100" in name and memory.isdigit() and int(memory) > 30000:  # "[N/A]" is a card that does not answer
         cards.append(int(index))
 rows = [re.sub(r"\x1b\[[0-9;]*m", "", line).split() for line in smi("topo", "-m").splitlines()]
 links = {int(r[0][3:]): r[1:] for r in rows if len(r) > 1 and re.fullmatch(r"GPU\d+", r[0]) and not re.fullmatch(r"GPU\d+", r[1])}

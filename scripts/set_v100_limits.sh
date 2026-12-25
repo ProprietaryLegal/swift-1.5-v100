@@ -6,7 +6,11 @@
 set -euo pipefail
 POWER_W=${POWER_W:-180}
 CLOCK_MHZ=${CLOCK_MHZ:-1425}
-nvidia-smi -pm 1
-nvidia-smi -pl "$POWER_W"
-nvidia-smi -lgc 0,"$CLOCK_MHZ"
-nvidia-smi --query-gpu=index,power.limit,clocks.max.sm --format=csv
+cards=$(nvidia-smi --query-gpu=index,name --format=csv,noheader | awk -F', ' '/V100/ { print $1 }')
+[ -n "$cards" ] || { echo "set_v100_limits.sh: no V100 found" >&2; exit 1; }
+for i in $cards; do # only the V100: another card keeps its own limits
+  nvidia-smi -i "$i" -pm 1
+  nvidia-smi -i "$i" -pl "$POWER_W"
+  nvidia-smi -i "$i" -lgc 0,"$CLOCK_MHZ"
+done
+nvidia-smi --query-gpu=index,name,power.limit --format=csv
