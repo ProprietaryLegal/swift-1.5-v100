@@ -6,9 +6,9 @@
 
 <!-- pli:blurb:end -->
 
-**Serving recipe and measurements, not model weights.** PLI Labs runs Swift 1.5, a Qwen3.8-27B fine-tune by UkisAI, as its
-default local legal-drafting model on owned V100-SXM2-32GB hardware. This repository publishes the exact launch profile, the
-power settings it runs under, and a measured comparison with the regular Qwen3.8-27B NVFP4 build on the same stack.
+**Serving recipe and measurements, not model weights.** Swift 1.5 is a Qwen3.8-27B fine-tune by UkisAI. PLI Labs ran it on its
+own V100-SXM2-32GB cards for legal drafting. This repository publishes the exact launch profile, the power settings it ran
+under, and a measured comparison with the regular Qwen3.8-27B NVFP4 build on the same stack.
 
 Hugging Face entry: https://huggingface.co/ProprietaryLegal/swift-1.5-27b-v100-serving
 
