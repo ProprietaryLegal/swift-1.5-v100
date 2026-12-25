@@ -21,7 +21,7 @@ HOST=${HOST:-127.0.0.1}
 PORT=${PORT:-8000}
 [ -x "$VENV/bin/vllm" ] || die "the engine is not installed in $VENV; run scripts/install.sh first"
 for d in "$MODEL" "$DRAFT"; do [ -f "$d/config.json" ] || die "no model in $d; run scripts/install.sh, or set MODEL and DRAFT"; done
-for d in "$MODEL" "$DRAFT"; do python3 - "$d" <<'PY' || die "weight files are missing in $d (named above); run scripts/install.sh again"; done
+for d in "$MODEL" "$DRAFT"; do "$VENV/bin/python" - "$d" <<'PY' || die "weight files are missing in $d (named above); run scripts/install.sh again"; done
 import json, os, sys
 index = os.path.join(sys.argv[1], "model.safetensors.index.json")
 need = sorted(set(json.load(open(index))["weight_map"].values())) if os.path.exists(index) else ["model.safetensors"]
@@ -30,13 +30,13 @@ sys.exit("missing: " + ", ".join(gone) if gone else 0)
 PY
 command -v nvidia-smi > /dev/null || die "nvidia-smi is missing: install an NVIDIA driver of branch 570 (570.124.06 or newer) or 580; 590 and later no longer support the V100"
 # GPUS: four V100 on one NVLink board, by UUID or number. Unset: the first four cards that all reach each other by NVLink.
-GPUS=${GPUS:-$(python3 scripts/first_board.py)} || die "name four cards of one board in GPUS"
+GPUS=${GPUS:-$("$VENV/bin/python" scripts/first_board.py)} || die "name four cards of one board in GPUS"
 [[ "$GPUS" =~ ^[^,]+(,[^,]+){3}$ ]] || die "GPUS must be four cards with commas, it is '$GPUS'"
 export CUDA_DEVICE_ORDER=PCI_BUS_ID
 command -v "${CUDA_HOME:-/usr/local/cuda-12.8}/bin/nvcc" > /dev/null || die "no CUDA 12.8 compiler in ${CUDA_HOME:-/usr/local/cuda-12.8}; install NVIDIA's CUDA 12.8 toolkit (README, Install) or set CUDA_HOME"
 [[ $("${CUDA_HOME:-/usr/local/cuda-12.8}/bin/nvcc" --version) == *"release 12."* ]] || die "the compiler in ${CUDA_HOME:-/usr/local/cuda-12.8} is not CUDA 12; CUDA 13 cannot compile for the V100"
 command -v g++ > /dev/null || die "no C++ compiler (g++): sudo apt-get install -y build-essential"
-python3 -c 'import socket, sys; h = sys.argv[1]; socket.create_server((h, int(sys.argv[2])), family=socket.AF_INET6 if ":" in h else socket.AF_INET)' "$HOST" "$PORT" 2> /dev/null ||
+"$VENV/bin/python" -c 'import socket, sys; h = sys.argv[1]; socket.create_server((h, int(sys.argv[2])), family=socket.AF_INET6 if ":" in h else socket.AF_INET)' "$HOST" "$PORT" 2> /dev/null ||
   die "port $PORT at $HOST is taken, or $HOST is not an address of this machine; set PORT or HOST"
 export CUDA_VISIBLE_DEVICES="$GPUS" PYTHONNOUSERSITE=1 HF_HUB_OFFLINE=1
 # The remaining TileLang JIT compiles with this toolkit's nvcc, g++, and the ninja that install.sh put into .venv.
