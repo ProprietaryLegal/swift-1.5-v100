@@ -22,7 +22,7 @@ HOST=${HOST:-127.0.0.1}
 PORT=${PORT:-8000}
 [ -x "$VENV/bin/vllm" ] || die "the engine is not installed in $VENV; run scripts/install.sh first"
 for d in "$MODEL" "$DRAFT"; do [ -f "$d/config.json" ] || die "no model in $d; run scripts/install.sh, or set MODEL and DRAFT"; done
-command -v nvidia-smi > /dev/null || die "nvidia-smi is missing: install the NVIDIA driver, 570.124.06 or newer"
+command -v nvidia-smi > /dev/null || die "nvidia-smi is missing: install an NVIDIA driver of branch 570 (570.124.06 or newer) or 580; 590 and later no longer support the V100"
 # GPUS: four V100 on one NVLink board, by UUID or number. Unset: the first four cards that all reach each other by NVLink.
 GPUS=${GPUS:-$(python3 scripts/first_board.py)} || die "name four cards of one board in GPUS"
 [[ "$GPUS" =~ ^[^,]+(,[^,]+){3}$ ]] || die "GPUS must be four cards with commas, it is '$GPUS'"

@@ -36,7 +36,8 @@ Full numbers and caveats: [COMPARISON.md](COMPARISON.md).
 
 - 4× NVIDIA V100-SXM2-32GB on one SXM2 board with a full NVLink mesh. Run tensor parallel 4 inside one board only; do not
   span boards with vLLM (board-to-board traffic is PCIe).
-- Linux x86_64, CPython 3.12, GLIBC ≥ 2.38, NVIDIA driver 570.124.06 or newer (tested 580.173.02).
+- Linux x86_64, CPython 3.12, GLIBC ≥ 2.38, an NVIDIA driver of branch 570 (570.124.06 or newer) or 580 (tested 580.173.02). Branch 590 and later no
+  longer support the V100.
 - A standard CUDA 12.8 toolkit (nvcc), a C++ compiler and ninja on PATH: the wheel still JIT-compiles some TileLang
   kernels.
 
