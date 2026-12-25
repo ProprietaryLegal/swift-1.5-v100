@@ -42,42 +42,39 @@ Full numbers and caveats: [COMPARISON.md](COMPARISON.md).
 
 ## Install
 
-1. Get the 1Cat-vLLM 1.5.1 wheel and its `SHA256SUMS` from the
-   [1Cat-vLLM v1.5.1 release](https://github.com/1CatAI/1Cat-vLLM/releases/tag/v1.5.1) (source `release/1.5.1`, commit
-   `589a5d1e1a9ea7c42d533eed724a7d67c5f1779d`; wheel SHA256
-   `757f2200ba6bd20f7e3e5c8fc68c7e05461df6d284baf676ac0c16ce19434959`).
+```bash
+git clone https://github.com/ProprietaryLegal/swift-1.5-v100 && cd swift-1.5-v100
+scripts/install.sh            # read the Swift licence first; see "Licences" below
+```
 
-   ```bash
-   sha256sum -c SHA256SUMS
-   uv venv --python 3.12 .venv
-   uv pip install --python .venv/bin/python ./1cat_vllm-1.5.1-cp312-cp312-linux_x86_64.whl
-   ```
+The script fetches, about 35 GB in all, and starts again where it stopped after a break:
 
-2. Download the weights (read the Swift licence first; see "Licences" below):
+- the engine, the 1Cat-vLLM 1.5.1 wheel from the [v1.5.1 release](https://github.com/1CatAI/1Cat-vLLM/releases/tag/v1.5.1) (source `release/1.5.1`, commit
+  `589a5d1e1a9ea7c42d533eed724a7d67c5f1779d`), checked against its sha256 `757f2200ba6bd20f7e3e5c8fc68c7e05461df6d284baf676ac0c16ce19434959`, into `.venv`;
+- [ukisai/Swift-1.5-Qwen3.8-27b-NVFP4](https://huggingface.co/ukisai/Swift-1.5-Qwen3.8-27b-NVFP4) at `25482027` and the drafter
+  [incoai/Qwen3.8-27B-DFlash2](https://huggingface.co/incoai/Qwen3.8-27B-DFlash2) at `dedf8df6`, into `models/`.
 
-   ```bash
-   hf download ukisai/Swift-1.5-Qwen3.8-27b-NVFP4 \
-     --revision 25482027debd5485e8108897ba9fed8d3ba16595 --local-dir /models/Swift-1.5-Qwen3.8-27b-NVFP4
-   hf download incoai/Qwen3.8-27B-DFlash2 \
-     --revision dedf8df68adfb1afeaf7b7480c0a0243108177b4 --local-dir /models/Qwen3.8-27B-DFlash2
-   # Baseline for the comparison (optional):
-   hf download QUASAR-QAT/Qwen3.8-27B-QUASAR-NVFP4 \
-     --revision 15d2e47bffe5d8ad23928879f8f7d2f74909e259 --local-dir /models/Qwen3.8-27B-QUASAR-NVFP4
-   ```
+The baseline of the comparison, if you want it: `.venv/bin/hf download QUASAR-QAT/Qwen3.8-27B-QUASAR-NVFP4 --revision
+15d2e47bffe5d8ad23928879f8f7d2f74909e259 --local-dir models/Qwen3.8-27B-QUASAR-NVFP4`.
 
 ## Launch
 
 ```bash
 sudo scripts/set_v100_limits.sh            # optional; see "Power"
-MODEL=/models/Swift-1.5-Qwen3.8-27b-NVFP4 \
-DRAFT=/models/Qwen3.8-27B-DFlash2 \
-GPUS=GPU-AAAA,GPU-BBBB,GPU-CCCC,GPU-DDDD \
-PORT=8000 scripts/launch_27b_tp4.sh
+scripts/launch_27b_tp4.sh                  # stays in the foreground; Ctrl-C ends it
 ```
 
-Pin the four GPUs by UUID (`nvidia-smi -L`), all on the same board. For the Qwen baseline, set
-`MODEL=/models/Qwen3.8-27B-QUASAR-NVFP4 SERVED_NAME=qwen3.8-27b`; every other argument is identical. Extra arguments after
+```bash
+curl -s http://127.0.0.1:8000/v1/chat/completions -H 'Content-Type: application/json' \
+  -d '{"model": "swift-1.5-27b", "messages": [{"role": "user", "content": "What is 17 * 23? Reply with the number only."}]}'
+```
+
+The launcher takes the first four V100 that all reach each other by NVLink; `GPUS=4,5,6,7` (numbers or UUIDs of one board) names others. `HOST`, `PORT`, `MODEL`,
+`DRAFT` and `SERVED_NAME` can be set the same way. For the Qwen baseline, set
+`MODEL=$PWD/models/Qwen3.8-27B-QUASAR-NVFP4 SERVED_NAME=qwen3.8-27b`; every other argument is identical. Extra arguments after
 the script name go to `vllm serve` and override the script's own.
+
+The launch arguments are the ones we served with. The installer and the choice of the board were added on 2026-12-25 and have not been followed by a start on the cards.
 
 Startup: the first start compiles and takes about 3.5 minutes; with the warm compile cache a restart takes about 2 minutes.
 Check `GET /v1/sm70/acceleration` once it is up: the 27B NVFP4 + DFlash2 profile should report all acceleration paths

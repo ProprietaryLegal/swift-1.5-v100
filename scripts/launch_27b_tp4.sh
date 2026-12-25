@@ -12,14 +12,22 @@
 # default. Swift 1.5's ModelOpt mixed-precision export (NVFP4 MLP, FP8 attention) loads through 1Cat's exact-SM70
 # TurboMind W4A16 / W8A16 paths, on by default; no conversion step is needed.
 set -euo pipefail
+cd "$(dirname "$0")/.."
+die() { echo "launch_27b_tp4.sh: $*" >&2; exit 1; }
 VENV=${ONECAT_VENV:-$PWD/.venv}
-MODEL=${MODEL:?set MODEL to the local model directory (e.g. /models/Swift-1.5-Qwen3.8-27b-NVFP4)}
-DRAFT=${DRAFT:?set DRAFT to the local DFlash2 directory (e.g. /models/Qwen3.8-27B-DFlash2)}
+MODEL=${MODEL:-$PWD/models/Swift-1.5-Qwen3.8-27b-NVFP4}
+DRAFT=${DRAFT:-$PWD/models/Qwen3.8-27B-DFlash2}
 SERVED_NAME=${SERVED_NAME:-swift-1.5-27b}
 HOST=${HOST:-127.0.0.1}
 PORT=${PORT:-8000}
-GPUS=${GPUS:?set GPUS to four GPU UUIDs on one NVLink board, comma separated}
-[[ "$GPUS" =~ ^(GPU-[0-9a-f-]+,){3}GPU-[0-9a-f-]+$ ]] || { echo "need four GPU UUIDs on one board: $GPUS" >&2; exit 1; }
+[ -x "$VENV/bin/vllm" ] || die "the engine is not installed in $VENV; run scripts/install.sh first"
+for d in "$MODEL" "$DRAFT"; do [ -f "$d/config.json" ] || die "no model in $d; run scripts/install.sh, or set MODEL and DRAFT"; done
+command -v nvidia-smi > /dev/null || die "nvidia-smi is missing: install the NVIDIA driver, 570.124.06 or newer"
+# GPUS: four V100 on one NVLink board, by UUID or number. Unset: the first four cards that all reach each other by NVLink.
+GPUS=${GPUS:-$(python3 scripts/first_board.py)} || die "name four cards of one board in GPUS"
+[[ "$GPUS" =~ ^[^,]+(,[^,]+){3}$ ]] || die "GPUS must be four cards with commas, it is '$GPUS'"
+export CUDA_DEVICE_ORDER=PCI_BUS_ID
+command -v "${CUDA_HOME:-/usr/local/cuda-12.8}/bin/nvcc" > /dev/null || die "no CUDA 12.8 compiler in ${CUDA_HOME:-/usr/local/cuda-12.8}; install NVIDIA's CUDA 12.8 toolkit or set CUDA_HOME"
 export CUDA_VISIBLE_DEVICES="$GPUS" PYTHONNOUSERSITE=1 HF_HUB_OFFLINE=1
 # A standard CUDA 12.8 toolkit (nvcc), a C++ compiler and ninja must be on PATH for the remaining TileLang JIT.
 export CUDA_HOME=${CUDA_HOME:-/usr/local/cuda-12.8}
