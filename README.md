@@ -1,5 +1,7 @@
 # Swift 1.5 (Qwen3.8-27B family) on 4× V100: 1Cat-vLLM 1.5.1 serving recipe and A/B against Qwen
 
+![Swift 1.5 27B on four V100s: the easy first build, with an unmodified engine release](docs/img/banner.png)
+
 <!-- pli:blurb:start -->
 
 > Published by [PLI Labs](https://proprietarylegal.ai/labs.html), the open research arm of [Proprietary Legal Intelligence](https://proprietarylegal.ai). PLI builds AI systems around a legal organization's own work product, combining retrieval, staged workflows, validation, and attorney review. Visit [proprietarylegal.ai](https://proprietarylegal.ai) to explore our work and discuss what your organization needs.
