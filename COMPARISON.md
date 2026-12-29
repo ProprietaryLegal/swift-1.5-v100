@@ -1,8 +1,7 @@
 # Swift 1.5 vs Qwen3.8-27B on 4× V100: measured comparison
 
 Both models are Qwen3.8-27B-family NVFP4 checkpoints served with the identical 1Cat-vLLM 1.5.1 TP4 profile in
-[`scripts/launch_27b_tp4.sh`](scripts/launch_27b_tp4.sh), with the same DFlash2 drafter, on the same class of hardware
-(four V100-SXM2-32GB in one NVLink board).
+[`scripts/launch_27b_tp4.sh`](scripts/launch_27b_tp4.sh), with the same DFlash2 drafter, on four V100-SXM2-32GB cards on one NVLink board for the speed tests. Two Qwen drafting runs used two cards and are excluded from the wall-time comparison.
 
 - **Swift 1.5:** `ukisai/Swift-1.5-Qwen3.8-27b-NVFP4`, revision `25482027debd5485e8108897ba9fed8d3ba16595` (UkisAI's
   official ModelOpt mixed-precision export: NVFP4 MLP, FP8 attention; post-training quantization).
@@ -19,8 +18,7 @@ Both models are Qwen3.8-27B-family NVFP4 checkpoints served with the identical 1
 | Time to first token, ~96K-token prompt | 41.6 s | 35.1 s |
 | DFlash2 mean acceptance length (synthetic, short / long prompt) | 5.36 / 5.31 | 4.58 / 4.92 |
 
-Per-token decode is the same at short context. At long context Swift's first token is about 18% slower and its decode
-about 6% slower, consistent with its FP8 W8A16 attention path costing a little more than the QUASAR NVFP4 path.
+At short context the two decode rates differed by 0.2 tok/s. At long context Swift took about 18% longer to return the first token and decoded about 6% more slowly.
 
 ## 2. DFlash2 acceptance on a real legal-drafting workload
 
@@ -43,27 +41,22 @@ edits, major rework, or failed).
 | Measure | Swift 1.5 | Qwen3.8-27B QUASAR |
 |---|---:|---:|
 | Verdicts vs Qwen | **4 tied, 2 better, 0 worse** | — |
-| Factual faults per task | within one of Qwen on every task; 1 vs 6 on one task | — |
+| Factual faults per task | One task had 1 for Swift and 6 for Qwen. The original report puts the other five within one of Qwen. | — |
 | Completion tokens, six tasks | **583k (−52%)** | 1,203k |
 | Reasoning time, six tasks | **7,106 s (−50%)** | 14,254 s |
-| Wall time, critical path, four same-hardware tasks | **−34% to −59% (mean −49%)** | baseline |
+| Wall time, critical path, four tasks on four cards | **−34% to −59% (mean −49%)** | baseline |
 
 The two "better" results: one task built a complete document where both Qwen runs failed a structural check, and one
 went from major rework to minor edits.
 
-Where the speed comes from: almost entirely shorter reasoning. Decode speed is equal (§1); Swift simply thinks about half
-as much before answering, and its reviews finish sooner for the same reason.
+The Swift runs used fewer tokens and less reasoning time. They also ran under higher power and clock limits. This test cannot separate the effects of those differences.
 
-Style costs we saw with Swift: more "confirm this" highlight notes and more fill-in placeholders in discovery drafts, and
-terse internal reasoning (invisible in the output).
+The Swift drafts contained more requests for confirmation and more placeholders in discovery responses.
 
 ## Caveats (read before relying on these numbers)
 
-- **Small sample:** six tasks, one run each. The result is "no loss of quality at half the reasoning", not a claim about
-  any single task.
-- **Power-cap confound:** the Qwen arm of the A/B ran at 160 W / 1200 MHz, the Swift arm at 180 W / 1425 MHz. These cards
-  are power-bound under load, so the real gap is closer to the +12.5% power ratio. With a generous 20% allowance for it,
-  Swift is still at least 21% faster on every comparable task.
+- **Small sample.** Six tasks are too few to draw a general conclusion about drafting quality.
+- **Power and clock limits.** Qwen ran at 160 W and 1,200 MHz. Swift ran at 180 W and 1,425 MHz. These times are observations under those settings. The original estimate of at least 21% faster assumed a 20% allowance for power.
 - **Two of the six Qwen runs** were on a different 2-card host, so only their token counts compare (−51% and −60%).
 - **Quantization differs:** Swift's 4-bit is post-training quantization; the Qwen baseline is quantization-aware
   trained. This compares the two checkpoints you can actually download, which is the comparison that matters in practice.
