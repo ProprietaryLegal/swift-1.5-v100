@@ -1,4 +1,4 @@
-# Swift 1.5 (Qwen3.8-27B family) on 4× V100: 1Cat-vLLM 1.5.1 serving recipe and A/B against Qwen
+# Swift 1.5 on four V100s with 1Cat-vLLM 1.5.1
 
 ![Swift 1.5 27B on four V100s: the easy first build, with an unmodified engine release](docs/img/banner.png)
 
@@ -12,15 +12,13 @@
 
 **Serving recipe and measurements, not model weights.** Swift 1.5 is a Qwen3.8-27B fine-tune by UkisAI. PLI Labs ran it on its
 own V100-SXM2-32GB cards for legal drafting. This repository publishes the exact launch profile, the power settings it ran
-under, and a measured comparison with the regular Qwen3.8-27B NVFP4 build on the same stack.
+under, and the October measurements.
 
 Hugging Face entry: https://huggingface.co/ProprietaryLegal/swift-1.5-27b-v100-serving
 
 ## What we got
 
-- **Four ties and two wins for Swift.** Reviewers graded six family-law drafts blind against the attorney's filed documents. Swift used 52% fewer completion tokens and 50% less reasoning time.
-- **About half the wall time.** On the four tasks where both models used four V100s, Swift’s critical-path time was 34–59% shorter (mean 49%). Swift had higher power and clock limits.
-- **Short-context speed.** After about 12K tokens, Swift decoded at 247.7 tok/s and Qwen at 247.9 tok/s on four V100s.
+- **Writing speed.** With one request at a time, Swift wrote 247.7 tokens a second after about 12K tokens and 203.5 after about 96K. The four cards ran at 180 W and 1,477 MHz.
 - **Runs on the stock 1Cat-vLLM 1.5.1 wheel.** Swift's official ModelOpt mixed-precision export (NVFP4 MLP, FP8
   attention) loads through 1Cat's SM70 TurboMind paths with no conversion.
 
@@ -30,7 +28,7 @@ Hugging Face entry: https://huggingface.co/ProprietaryLegal/swift-1.5-27b-v100-s
 
 - 4× NVIDIA V100-SXM2-32GB on one SXM2 board with a full NVLink mesh. Run tensor parallel 4 inside one board only; do not
   span boards with vLLM (board-to-board traffic is PCIe).
-- Linux x86_64, CPython 3.12, GLIBC ≥ 2.38, an NVIDIA driver of branch 570 (570.124.06 or newer) or 580 (tested 580.173.02). Branch 590 and later no
+- Linux x86_64, CPython 3.12, GLIBC ≥ 2.38, an NVIDIA driver of branch 570 (570.124.06 or newer) or 580. Branch 590 and later no
   longer support the V100.
 - A CUDA 12.8 toolkit (nvcc) and a C++ compiler: the wheel still compiles some TileLang kernels when the server starts. CUDA 13 cannot
   compile for the V100.
@@ -77,7 +75,7 @@ curl -s http://127.0.0.1:8000/v1/chat/completions -H 'Content-Type: application/
 
 The launcher selects the first four 32 GB V100s that all reach each other by NVLink. On a mixed host set `GPUS` to four comma-separated UUIDs from one board. The automatic choice uses numbers from `nvidia-smi` and the launcher uses PCI bus order. `HOST`, `PORT`, `MODEL`,
 `DRAFT` and `SERVED_NAME` can be set the same way. For the Qwen baseline, set
-`MODEL=$PWD/models/Qwen3.8-27B-QUASAR-NVFP4 SERVED_NAME=qwen3.8-27b`; every other argument is identical. Extra arguments after
+`MODEL=$PWD/models/Qwen3.8-27B-QUASAR-NVFP4 SERVED_NAME=qwen3.8-27b`. Extra arguments after
 the script name go to `vllm serve` and override the script's own.
 
 The launch arguments are the ones we served with. The December 24–25 installer, package list and automatic board selection were added after the October runs. The October measurements cover the launch profile.
@@ -93,7 +91,7 @@ The launcher uses the 1Cat-vLLM 1.5.1 release profile with the two changes in bo
 | Setting | Value | Why |
 |---|---|---|
 | Tensor parallel | 4, Flash-V100 attention | release profile |
-| Target KV cache | `fp8_e4m3` | release profile; the long-context grouped-attention route engages only with E4M3. It rounds: the model comes without scales for it, and UkisAI recommends `--kv-cache-dtype auto`. Both sides of our comparison ran with E4M3 |
+| Target KV cache | `fp8_e4m3` | release profile; the long-context grouped-attention route engages only with E4M3. It rounds: the model comes without scales for it, and UkisAI recommends `--kv-cache-dtype auto`. This test used E4M3 |
 | Draft | DFlash2, 7 probabilistic tokens, FP16 draft KV | release profile |
 | Context / prefill | 262,144 / 8,192 batched tokens | release profile |
 | Concurrent sequences | **3** (release: 4) | power headroom on our circuit |
@@ -107,7 +105,7 @@ environment variables are needed.
 ## Power
 
 Under sustained load these cards are power-bound: the clock settles wherever the power limit allows. We run every card at
-**180 W with a 1425 MHz graphics-clock ceiling** (`scripts/set_v100_limits.sh`, which leaves cards of other kinds alone), applied at boot. The October speed test used 180 W and 1,477 MHz. The drafting runs used 160 W and 1,200 MHz for Qwen and 180 W and 1,425 MHz for Swift.
+**180 W with a 1425 MHz graphics-clock ceiling** (`scripts/set_v100_limits.sh`, which leaves cards of other kinds alone), applied at boot. The October speed test used 180 W and 1,477 MHz. The [Swift drafting runs](COMPARISON.md) used 180 W and 1,425 MHz.
 
 Two fully loaded 4-card
 boards drew about 1.4 kW of GPU power at peak in our measurements, so size the limits to your supply and
@@ -138,8 +136,7 @@ affiliated with UkisAI, Alibaba Cloud, 1CatAI or the DFlash authors.
 
 ## Limits
 
-- Six tasks are a small sample; the comparison's caveats (a power-cap difference between arms, quantization
-  method) are listed in [COMPARISON.md](COMPARISON.md).
+- Six tasks are a small sample. See the [test conditions and limits](COMPARISON.md).
 - Legal outputs from any local model are drafts for attorney review.
 - Measured October 2026 on owned hardware with 1Cat-vLLM 1.5.1; results on other drivers, toolkits or clocks will differ.
 
